@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>baublewarp: a greeting that only a Christmas bauble can read</title>
+<meta name="description" content="Type a greeting, print one sheet, stand a shiny bauble on it: the warped print reads the right way up in the ball's reflection. Exact ray-traced geometry, in your browser.">
+<!-- Social card. Crawlers don't run JS (and never see the #fragment), so one static card: og.png is a render of
+     the page's ray-traced preview (marked "simulated", not a photo of a real bauble) (?og mode, 1200 x 630); tools/release.mjs also copies it to the dist root. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="baublewarp">
+<meta property="og:title" content="baublewarp: a greeting only a Christmas bauble can read">
+<meta property="og:description" content="Print one sheet, stand a shiny bauble on it, and your greeting appears in the reflection, the right way up.">
+<meta property="og:url" content="https://maxzhao.us/baublewarp/">
+<meta property="og:image" content="https://maxzhao.us/baublewarp/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A simulated, ray-traced picture (not a photo): a silver Christmas bauble on a printed sheet, with MERRY XMAS reading the right way up in its reflection">
+<meta name="twitter:image:alt" content="A simulated, ray-traced picture (not a photo): a silver Christmas bauble on a printed sheet, with MERRY XMAS reading the right way up in its reflection">
+<link rel="canonical" href="https://maxzhao.us/baublewarp/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='13' y='2' width='6' height='5' rx='1' fill='%23b8862b'/%3E%3Ccircle cx='16' cy='18' r='12' fill='%23a4161a'/%3E%3Cellipse cx='12' cy='13' rx='3.5' ry='2.2' fill='%23fff' opacity='.6'/%3E%3C/svg%3E">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="baublewarp: a greeting only a Christmas bauble can read">
+<meta name="twitter:description" content="Print one sheet, stand a shiny bauble on it, and your greeting appears in the reflection.">
+<meta name="twitter:image" content="https://maxzhao.us/baublewarp/og.png">
+<style>
+:root { --ink: #1f1b16; --soft: #6a6157; --line: #e4dccf; --bg: #faf6ef; --card: #fff; --acc: #a4161a; --acc2: #7f1014; --gold: #b8862b; --night: #18221d; }
+/* --acc: white text on it 7.4:1; as text on --bg 6.8:1 (WCAG AA) */
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+header { padding: 14px 16px 6px; max-width: 1180px; margin: 0 auto; }
+h1 { margin: 0; font-size: 1.65rem; letter-spacing: -0.01em; }
+h1 span { color: var(--acc); }
+.sub { margin: 2px 0 0; color: var(--soft); font-size: .95rem; }
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 8px 12px 20px; max-width: 1180px; margin: 0 auto; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+#stage { background: var(--night); border-color: #24332b; color: #efe7da; }
+#viewWrap { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #2a201a; touch-action: pan-y; }
+#viewWrap.tall { aspect-ratio: 3 / 4; }
+#view { display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
+#view:active { cursor: grabbing; }
+#eyeTag { position: absolute; left: 8px; top: 8px; margin: 0; padding: 3px 8px; border-radius: 6px; background: #0009; color: #f3ead9; font-size: .8rem; font-weight: 600; pointer-events: none; }
+.viewBtns { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 6px; }
+.viewBtns button { background: #000a; color: #f3ead9; border-color: #fff3; }
+.hint { margin: 8px 2px 0; font-size: .85rem; color: #c9bfae; }
+.eyeBtns { position: absolute; right: 8px; top: 8px; display: none; flex-direction: column; gap: 6px; }
+.eyeBtns button { background: #000a; color: #f3ead9; border-color: #fff3; min-width: 44px; min-height: 44px; font-size: 1.2rem; line-height: 1; padding: 4px; }
+@media (pointer: coarse) { .eyeBtns { display: flex; } }
+html.og .eyeBtns { display: none; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+button { font: inherit; font-size: .92rem; font-weight: 600; border-radius: 9px; padding: 8px 12px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; min-height: 40px; }
+button:disabled { opacity: .5; cursor: default; }
+button.go { background: var(--acc); color: #fff; border-color: var(--acc); }
+button.go:active { background: var(--acc2); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips button { border-radius: 999px; font-weight: 500; padding: 6px 12px; min-height: 36px; }
+.chips button[aria-pressed=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
+#tints { margin-top: 10px; }
+#tints button { background: #ffffff10; color: #efe7da; border-color: #ffffff30; display: inline-flex; align-items: center; gap: 6px; }
+#tints button::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, var(--sw) 45%, #0008); }
+#tints button[aria-pressed=true] { background: #efe7da; color: var(--night); border-color: #efe7da; }
+label, h3 { display: block; margin: 12px 0 6px; font-size: .95rem; font-weight: 650; }
+h3:first-child, label:first-child { margin-top: 2px; }
+#msg { flex: 1 1 200px; min-width: 0; font: inherit; font-size: 1.25rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 9px 12px; border: 1.5px solid var(--line); border-radius: 10px; }
+#msg:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+#count { color: var(--soft); font-size: .85rem; min-width: 5.5em; }
+#fitMsg { margin: 6px 0 0; font-size: .88rem; color: var(--soft); min-height: 1.3em; }
+#fitMsg.warn { color: var(--acc); font-weight: 600; }
+.note { margin: 6px 0 0; font-size: .85rem; color: var(--soft); }
+#photoNote { color: #7a4a16; }
+#sizeNote:empty { display: none; }
+.actions { margin-top: 14px; }
+#status { min-height: 1.3em; margin: 8px 0 0; color: var(--soft); font-size: .88rem; overflow-wrap: anywhere; }
+#sheetBox { margin-top: 10px; }
+#sheet { display: block; width: 100%; max-width: 360px; margin: 0 auto; border: 1px solid var(--line); box-shadow: 0 2px 10px #0001; background: #fff; }
+#how h2 { margin: 0 0 6px; font-size: 1.05rem; }
+#how ol { margin: 0; padding-left: 20px; }
+#how li { margin: 3px 0; }
+#how p { margin: 8px 0 0; color: var(--soft); font-size: .9rem; }
+footer { padding: 0 16px 24px; color: var(--soft); font-size: .85rem; max-width: 1180px; margin: 0 auto; }
+footer a { color: inherit; }
+@media (min-width: 900px) {
+  main { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); align-items: start; }
+  #stage { grid-row: 1 / span 2; position: sticky; top: 8px; }
+  #viewWrap.tall { aspect-ratio: auto; height: min(86vh, 760px); }
+}
+/* ?og: the 1200 x 630 social card from the same renderer */
+html.og body { width: 1200px; height: 630px; overflow: hidden; background: var(--night); }
+html.og header, html.og #controls, html.og #how, html.og footer, html.og .hint, html.og #tints, html.og #eyeTag, html.og .viewBtns { display: none; }
+html.og main { display: block; padding: 0; max-width: none; }
+html.og #stage { position: absolute; left: 0; top: 0; width: 630px; height: 630px; padding: 0; border: 0; border-radius: 0; }
+html.og #viewWrap { width: 630px; height: 630px; border-radius: 0; }
+html.og #ogText { display: flex; }
+#ogText { display: none; position: absolute; left: 670px; top: 0; width: 490px; height: 630px; flex-direction: column; justify-content: center; color: #f3ead9; }
+#ogSim { display: none; position: absolute; left: 14px; bottom: 14px; padding: 6px 12px; border-radius: 8px; background: #000b; color: #fff; font-size: 1.15rem; font-weight: 700; z-index: 5; }
+html.og #ogSim { display: block; }
+#ogText h1 { font-size: 4.2rem; color: #fff; }
+#ogText h1 span { color: #e9b44c; }
+#ogText p { font-size: 1.9rem; line-height: 1.3; margin: 18px 0 0; color: #e8dcc8; }
+#ogText small { font-size: 1.3rem; margin-top: 28px; color: #b9ab94; }
+</style>
+</head>
+<body>
+<header>
+  <h1>bauble<span>warp</span></h1>
+  <p class="sub">Type a greeting and print one sheet. Stand a shiny bauble on it: in the simulation, the reflection reads the right way up.</p>
+</header>
+<main>
+  <section id="stage" class="card" aria-label="Preview">
+    <div id="viewWrap">
+      <canvas id="view" role="img" aria-label="Ray-traced preview: the bauble on the printed sheet, reflecting the greeting"></canvas>
+      <p id="eyeTag"></p>
+      <div class="eyeBtns"><button id="eyeUp" type="button" aria-label="Look from higher">&uarr;</button><button id="eyeDown" type="button" aria-label="Look from lower">&darr;</button></div>
+      <div class="viewBtns"><button id="resetEye" type="button" hidden>Reset view</button><button id="frameBtn" type="button">See the whole sheet</button></div>
+    </div>
+    <div id="tints" class="chips" aria-label="Bauble colour"></div>
+    <p class="hint" id="viewHint">Drag the picture to look from higher, lower or the side. This is a ray-traced simulation of a perfect mirror ball; it has not been tried on a real bauble yet.</p>
+  </section>
+  <section id="controls" class="card">
+    <div id="textRow">
+      <label for="msg">Your greeting</label>
+      <div class="row"><input id="msg" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="MERRY XMAS"><span id="count"></span></div>
+      <p id="fitMsg" aria-live="polite"></p>
+    </div>
+    <div class="row"><button id="photoBtn" type="button">Use a photo instead</button><button id="textBtn" type="button" hidden>Back to a greeting</button><input id="photo" type="file" accept="image/*" hidden></div>
+    <p id="photoNote" class="note" hidden>Photos are hard: they only look right from close to the spot the sheet was made for, and fine detail blurs. Bold, high-contrast pictures work best. A photo stays on your device and isn't put in the share link.</p>
+    <h3>Your bauble, measured across</h3>
+    <div id="sizes" class="chips" aria-label="Bauble size"></div>
+    <p class="note">Hold a ruler over the widest part, or measure the gap between two books touching it. It must be a shiny, mirror-like bauble: glitter or matte ones won't reflect.</p>
+    <p id="sizeNote" class="note"></p>
+    <h3>Paper</h3>
+    <div id="papers" class="chips" aria-label="Paper size"></div>
+    <div class="row actions"><button id="pdfBtn" class="go" type="button">Download PDF</button><button id="pngBtn" type="button">PNG</button><button id="shareBtn" type="button">Share link</button></div>
+    <p id="status" aria-live="polite"></p>
+    <div id="sheetBox"><canvas id="sheet" aria-label="The printable sheet"></canvas>
+      <p class="note">Print at <b>100% ("Actual size")</b>, not "Fit to page". Then measure the 100 mm bar at the top with a ruler. If your printer shrank it to about 97 mm, the ball usually still reads; print again at 100% for the best result.</p></div>
+  </section>
+  <section id="how" class="card">
+    <h2>How to</h2>
+    <ol>
+      <li>Print the sheet at 100% and check the 100 mm bar.</li>
+      <li>Cut out the collar strip, curl it into a ring and glue the tab.</li>
+      <li>Stand the collar on the small red circle and the bauble on it, cap up.</li>
+      <li>Sit at the bottom edge with your eyes about <b id="eyeUpCm">30</b> cm above the table and <b>50 cm from the ball in a straight line</b> (about <span id="eyeAlong">43</span> cm along the table, not 50). Read the ball.</li>
+    </ol>
+    <p>How it works: every spot of ink is placed where the ball reflects it into your eye, found by an exact ray trace of a sphere for your ball's size. On the paper the words curve round the ball, back to front; in the ball they stand straight. In the simulation it still reads from about 10&deg; higher or lower, or from the side, and even from table height. These are simulation results (ray trace plus text recognition): nobody has tried a real bauble yet, so a real one may be less forgiving.</p>
+  </section>
+  <div id="ogSim">Simulated: ray-traced render, not a photo</div>
+  <div id="ogText"><h1>bauble<span>warp</span></h1><p>Print one sheet. Stand a shiny bauble on it. Your greeting appears in the reflection.</p><small>maxzhao.us/baublewarp</small></div>
+</main>
+<footer>Anamorphic mirror-ball art is old (De Comité, Mahieu); this page solves it exactly for your ball and paper. Everything runs in your browser; nothing is uploaded. Code: <a href="https://github.com/mzhao1599/baublewarp">github.com/mzhao1599/baublewarp</a></footer>
+<script>
+// Versioned module URLs: bump VERSION on every deploy. Every module in MODULES loads as name.js?v=VERSION through
+// the import map, so a page never mixes files from two deploys. tools/release.mjs sets RELEASE = true in
+// dist/index.html: a release keeps every file under r/<VERSION>/, so relative imports stay inside one deploy by path.
+const VERSION = '2026-12-14.2';
+const RELEASE = true;
+const MODULES = ['app', 'core', 'sheet', 'target', 'view', 'pdf', 'share', 'config', 'save'];
+function oops(err) {
+  console.error('baublewarp:', err);
+  const s = document.getElementById('status'), text = String(err && (err.message || err));
+  if (!s || /ResizeObserver/.test(text)) return;
+  s.textContent = /does not provide an export|import not found|binding name|dynamically imported module|Importing a module script failed|could not load/i.test(text)
+    ? 'The page was just updated, or a file failed to load. Reload the page.' : 'Something went wrong (details in the browser console). Reload the page if it stops working.';
+}
+addEventListener('error', e => oops(e.error || e.message));
+addEventListener('unhandledrejection', e => oops(e.reason));
+const map = { imports: {} };
+if (!RELEASE) for (const m of MODULES) map.imports[`./${m}.js`] = `./${m}.js?v=${VERSION}`;
+document.head.append(Object.assign(document.createElement('script'), { type: 'importmap', textContent: JSON.stringify(map) }));
+document.body.append(Object.assign(document.createElement('script'), { type: 'module', src: RELEASE ? `./r/${VERSION}/app.js` : `./app.js?v=${VERSION}`, onerror: () => oops(new Error('app.js could not load')) }));
+</script>
+</body>
+</html>
