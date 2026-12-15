@@ -1,8 +1,8 @@
 // Browser side of test/browser.mjs (loaded into the real page by headless Chrome). Everything here runs the shipped
 // modules with the browser's own fonts and canvas: the same path as the Download button.
 import { renderGrey, SIZES } from '../core.js';
-import { layout, pageCanvas, pagePixels, PAPERS } from '../sheet.js';
-import { textTarget, fitText, canvasMeasure, clean, graphemes, MAX_CHARS, MIN_REL, REF_TEXT } from '../target.js';
+import { layout, pageCanvas, pagePixels, footMap, eyeSpot, PAPERS } from '../sheet.js';
+import { photoTarget, photoScale, textTarget, fitText, canvasMeasure, clean, graphemes, MAX_CHARS, MIN_REL, REF_TEXT } from '../target.js';
 import { renderPretty } from '../view.js';
 import { makePdf, pngDpi } from '../pdf.js';
 import { encodeState, decodeState } from '../share.js';
@@ -133,5 +133,40 @@ export async function files(text = 'MERRY XMAS', d = 70) {
     const png = pngDpi(new Uint8Array(await (await new Promise(r => s.c.toBlob(r, 'image/png'))).arrayBuffer()), 300);
     out[paper] = { pdf: b64(pdf), png: b64(png), ball: s.L.ball, w: s.c.width, h: s.c.height, paper: s.L.paper };
   }
+  return out;
+}
+
+// bw2: the break-it fixes that run in the page. Returns { name: boolean | detail } checks.
+export async function bw2Checks() {
+  const out = {};
+  const ZWJ = '\u200d', ZWNJ = '\u200c', fam = '👨' + ZWJ + '👩' + ZWJ + '👧';
+  out.clean = {
+    zwjKept: clean(fam + ' HI') === fam + ' HI', zwnjKept: clean('می' + ZWNJ + 'خواهم') === 'می' + ZWNJ + 'خواهم'.toUpperCase(),
+    combining: clean('x\u0301y\u0323') === 'X\u0301Y\u0323', flag: clean('🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}') .length > 2,
+    zwspDropped: clean('A\u200bB') === 'AB', bidiDropped: clean('A\u202eB\u200fC') === 'ABC', ctlSpace: clean('A\tB\nC') === 'A B C',
+    joinerOnly: clean(ZWJ + ZWNJ) === '', strayJoiner: clean('A ' + ZWJ + ' B') === 'A B',
+  };
+  out.photoScale = { tiny: !photoScale(1, 1).ok, thin: !photoScale(20000, 40).ok, ok: photoScale(640, 400).ok && !photoScale(640, 400).shrunk,
+    huge: JSON.stringify(photoScale(20000, 10000)) === JSON.stringify({ ok: true, w: 2048, h: 1024, shrunk: true }) };
+  const blob = (w, h, fill = '#c33') => { const c = canvas(w, h), x = c.getContext('2d'); x.fillStyle = fill; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.fillRect(0, 0, w / 2, h / 2); return new Promise(r => c.toBlob(r, 'image/png')); };
+  const tryPhoto = async b => { try { await photoTarget(b); return 'ok'; } catch (e) { return e.message; } };
+  out.photo = { tiny: await tryPhoto(await blob(1, 1)), small99: await tryPhoto(await blob(99, 300)), min100: await tryPhoto(await blob(100, 100)),
+    notPicture: await tryPhoto(new Blob(['hello'], { type: 'image/png' })) };
+  const t0 = performance.now(); out.photo.big = await tryPhoto(await blob(8000, 5000)); out.photo.bigMs = Math.round(performance.now() - t0);
+  // the ball-size circle leaves the greeting's window clear: guide-red pixels whose map node lies in the window box
+  out.arc = [];
+  for (const d of [60, 70, 80, 90, 100]) for (const paper of Object.keys(PAPERS)) {
+    const L = layout(d, paper, 'text'), k = 4, c = pageCanvas(L, k, null, {}), px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, m = footMap(L);
+    const [u0, u1, v0, v1] = L.box; let inWin = 0, onCircle = 0;
+    for (let j = 0; j < c.height; j++) for (let i = 0; i < c.width; i++) {
+      const o = (j * c.width + i) * 4, X = (i + 0.5) / k - L.ball[0], Y = L.ball[1] - (j + 0.5) / k;
+      if (!(px[o] > 120 && px[o + 1] < 150 && px[o + 2] < 150) || Math.abs(Math.hypot(X, Y) - L.r) > 0.6) continue;
+      onCircle++;
+      const gi = Math.round((X - m.x0 - m.px / 2) / m.px), gj = Math.round((Y - m.y0 - m.px / 2) / m.px), kk = gj * m.nx + gi;
+      if (gi >= 0 && gj >= 0 && gi < m.nx && gj < m.ny && m.ok[kk] && m.U[kk] >= u0 && m.U[kk] <= u1 && m.V[kk] >= v0 && m.V[kk] <= v1) inWin++;
+    }
+    out.arc.push({ d, paper, inWin, onCircle });
+  }
+  out.eye = [60, 70, 80, 90, 100].map(d => eyeSpot(d));
   return out;
 }

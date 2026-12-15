@@ -90,6 +90,15 @@ for (const [font, r] of Object.entries(fonts))
 report.fonts = fonts;
 report.fuzz = { n: fz.n, accepted: fz.accepted, refusedLong: fz.refusedLong, refusedEmpty: fz.refusedEmpty, crashes: fz.errors.length, limits };
 
+// ---- bw2 fixes in the page
+const bw = await b.eval(`(async () => (${imp}).bw2Checks())()`);
+report.bw2 = bw;
+ok(Object.values(bw.clean).every(Boolean), `R4 clean(): ${JSON.stringify(bw.clean)}`);
+ok(Object.values(bw.photoScale).every(Boolean), `R6 photoScale: ${JSON.stringify(bw.photoScale)}`);
+ok(/too small/.test(bw.photo.tiny) && /too small/.test(bw.photo.small99) && bw.photo.min100 === 'ok' && /isn.t a picture/.test(bw.photo.notPicture) && bw.photo.big === 'ok', `R6 photos: ${JSON.stringify(bw.photo)}`);
+ok(bw.arc.every(a => a.inWin === 0 && a.onCircle > 100), `R8 size circle: guide pixels in the greeting window ${bw.arc.map(a => `${a.d / 10}${a.paper[0]}:${a.inWin}/${a.onCircle}`).join(' ')}`);
+ok(bw.eye.every((e, i, a) => e.line === 50 && e.along === 43 && e.up >= 27 && e.up <= 31 && (!i || e.up >= a[i - 1].up)), `R5 eye spots: ${JSON.stringify(bw.eye)}`);
+
 // ---- share
 const sh = await b.eval(`(async () => (${imp}).shareChecks())()`);
 ok(sh.length === 0, `share: fragments round-trip, malformed ones are safe ${JSON.stringify(sh).slice(0, 200)}`);
@@ -100,6 +109,7 @@ report.scale = {};
 for (const [paper, f] of Object.entries(fl)) {
   const pdf = Buffer.from(f.pdf, 'base64'), txt = pdf.toString('latin1');
   writeFileSync(`${OUT}sheet-${paper}.pdf`, pdf); writeFileSync(`${OUT}sheet-${paper}.png`, Buffer.from(f.png, 'base64'));
+  ok(/\/Type \/Catalog[^>]*\/ViewerPreferences << \/PrintScaling \/None >>/.test(txt) && txt.startsWith('%PDF-1.6'), `scale ${paper}: PDF asks viewers for Actual size (PrintScaling None)`);
   const mb = txt.match(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/).slice(1).map(Number);
   const cm = txt.match(/q ([\d.]+) 0 0 ([\d.]+) 0 ([\d.-]+) cm/).slice(1).map(Number);
   const [, W, H] = txt.match(/\/Width (\d+) \/Height (\d+)/).map(Number), filt = txt.match(/\/Filter \/(\w+)/)[1];
