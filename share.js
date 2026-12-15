@@ -4,7 +4,7 @@
 import { SIZES } from './core.js';
 import { PAPERS } from './sheet.js';
 import { TINTS } from './view.js';
-import { MAX_CHARS } from './target.js';
+import { clean, MAX_CHARS } from './target.js';
 
 export function encodeState({ text, d, paper, tint }) {
   const q = new URLSearchParams();
@@ -17,7 +17,7 @@ export function decodeState(hash) {
   let q;
   try { q = new URLSearchParams(String(hash || '').replace(/^#/, '')); } catch { return out; }
   const t = q.get('t');
-  if (t != null) out.text = [...t].slice(0, MAX_CHARS * 4).join('');   // the cap proper is the typing check
+  if (t != null) out.text = clean([...t].slice(0, MAX_CHARS * 4).join(''));  // bounded; the real cap is fitText
   const d = Math.round(parseFloat(q.get('d')) * 10);
   if (SIZES.includes(d)) out.d = d;
   if (Object.hasOwn(PAPERS, q.get('p'))) out.paper = q.get('p');

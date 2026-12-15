@@ -54,18 +54,18 @@ function table(page, X, Y, r, o) {
 // { cu, cv, half } (half = half-height). ss: samples per side per pixel (1 or 2).
 export function renderPretty(out, w, h, view, page, tint, frame, ss = 1) {
   const S = scene(view), hit = {}, c = [0, 0, 0], acc = [0, 0, 0], T = (TINTS[tint] || TINTS.silver).rgb;
-  const { E } = S, scale = 2 * frame.half / h, n = ss * ss;
+  const { E } = S, scale = 2 * frame.half / h, n = ss * ss, d = [0, 0, 0];
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     acc[0] = acc[1] = acc[2] = 0;
     for (let sj = 0; sj < ss; sj++) for (let si = 0; si < ss; si++) {
       const u = frame.cu + (i + (si + 0.5) / ss - w / 2) * scale, v = frame.cv - (j + (sj + 0.5) / ss - h / 2) * scale;
-      const d = viewRay(S, u, v);
+      viewRay(S, u, v, d);
       traceRay(S, d[0], d[1], d[2], hit);
       if (hit.kind === KIND.BG) {               // the table seen directly (or the room above it)
         if (d[2] < -1e-6) { const t = -E[2] / d[2]; table(page, E[0] + t * d[0], E[1] + t * d[1], view.r, c); }
         else { room(d[0], d[1], d[2], c); c[0] *= 0.6; c[1] *= 0.6; c[2] *= 0.6; }
       } else if (hit.kind === KIND.CAP) {        // brushed gold cap: bright in the middle, dark at its sides
-        const x = Math.max(-1, Math.min(1, hit.capX / (0.22 * view.r))), s = 0.35 + 0.65 * Math.sqrt(1 - x * x) + 0.25 * Math.exp(-((x + 0.35) ** 2) * 30);
+        const x = Math.max(-1, Math.min(1, hit.capX / S.rc)), s = 0.35 + 0.65 * Math.sqrt(1 - x * x) + 0.25 * Math.exp(-((x + 0.35) ** 2) * 30);
         c[0] = 0.4 * s; c[1] = 0.28 * s; c[2] = 0.09 * s;
       } else {
         if (hit.kind === KIND.SKY) room(hit.rx, hit.ry, hit.rz, c);

@@ -39,9 +39,10 @@ export async function makePdf(canvas, paper, dpi) {
   const w = canvas.width, h = canvas.height, pagePt = [+(paper.w * MM_PT).toFixed(3), +(paper.h * MM_PT).toFixed(3)];
   let img;
   if (typeof CompressionStream !== 'undefined') {
-    const rgba = canvas.getContext('2d').getImageData(0, 0, w, h).data, rgb = new Uint8Array(w * h * 3);
-    for (let k = 0, o = 0; k < rgba.length; k += 4) { rgb[o++] = rgba[k]; rgb[o++] = rgba[k + 1]; rgb[o++] = rgba[k + 2]; }
-    const bytes = new Uint8Array(await new Response(new Blob([rgb]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+    const px = canvas.getContext('2d').getImageData(0, 0, w, h).data;   // RGBA -> RGB in place (writes trail reads)
+    for (let k = 0, o = 0; k < px.length; k += 4) { px[o++] = px[k]; px[o++] = px[k + 1]; px[o++] = px[k + 2]; }
+    const rgb = px.subarray(0, w * h * 3);
+    const bytes = new Uint8Array(await new Response(new Response(rgb).body.pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
     img = { w, h, dpi, bytes, filter: 'FlateDecode' };
   } else {
     const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.95));

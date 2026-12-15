@@ -64,7 +64,7 @@ export function textTarget(raw) {
 }
 
 // A photo, centre-cropped to 1.6:1, downscaled first, contrast stretched (1st-99th percentile of brightness).
-// file: a Blob. Throws a plain-words Error when the browser can't read it.
+// file: a Blob. Returns a target factory (box -> target). Throws a plain-words Error when the browser can't read it.
 export async function photoTarget(file) {
   let bmp;
   try { bmp = await createImageBitmap(file); } catch { throw new Error('That file isn’t a picture this browser can open. Try a JPEG or PNG.'); }
@@ -79,5 +79,5 @@ export async function photoTarget(file) {
   const pct = q => { let acc = 0; for (let i = 0; i < 256; i++) if ((acc += hist[i]) >= q * n) return i; return 255; };
   const lo = pct(0.01), hi = Math.max(pct(0.99), lo + 1), rgb = new Float32Array(n * 3);
   for (let k = 0; k < n; k++) for (let c = 0; c < 3; c++) rgb[3 * k + c] = Math.min(1, Math.max(0, (px[4 * k + c] - lo) / (hi - lo)));
-  return { target: box => makeTarget(rgb, PW, PH, 3, box) };
+  return box => makeTarget(rgb, PW, PH, 3, box);
 }

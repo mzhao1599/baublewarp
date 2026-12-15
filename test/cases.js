@@ -1,7 +1,7 @@
 // Browser side of test/browser.mjs (loaded into the real page by headless Chrome). Everything here runs the shipped
 // modules with the browser's own fonts and canvas: the same path as the Download button.
 import { renderGrey, SIZES } from '../core.js';
-import { layout, footMap, warp, drawSheet, PAPERS } from '../sheet.js';
+import { layout, pageCanvas, pagePixels, PAPERS } from '../sheet.js';
 import { textTarget, clean, graphemes, MIN_FILL, TH, MAX_CHARS } from '../target.js';
 import { renderPretty } from '../view.js';
 import { makePdf, pngDpi } from '../pdf.js';
@@ -15,9 +15,7 @@ const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width
 export function sheetFor(text, d, paper, k = K300) {
   const L = layout(d, paper, 'text'), t = textTarget(text);
   if (!t.fit.ok) return { L, fit: t.fit };
-  const c = canvas(Math.round(L.paper.w * k), Math.round(L.paper.h * k));
-  drawSheet(c.getContext('2d'), L, k, warp(L, footMap(L), t.target(L.box), k), { site: SITE_URL, label: clean(text) });
-  return { L, c, fit: t.fit };
+  return { L, c: pageCanvas(L, k, t.target(L.box), { site: SITE_URL, label: clean(text) }), fit: t.fit };
 }
 // the page raster as a core.js print (grey, rows running away from the viewer, world mm)
 function asPrint(c, L, k) {
@@ -63,8 +61,7 @@ export function ocrCases({ texts = TEXTS, conds = CONDS, sizes = [[60, 'a4'], [9
 // One preview from the page's own pretty renderer (fonts, tint, guides): what a visitor sees.
 export function prettyCase(text = 'MERRY XMAS', tint = 'silver', w = 420) {
   const s = sheetFor(text, 70, 'a4', 4), r = 35, data = new Uint8ClampedArray(w * w * 4);
-  const pg = { data: s.c.getContext('2d').getImageData(0, 0, s.c.width, s.c.height).data, w: s.c.width, h: s.c.height, k: 4, ball: s.L.ball };
-  renderPretty(data, w, w, { r, e: 30, az: 0 }, pg, tint, { cu: 0, cv: 0.06 * r, half: 1.36 * r }, 2);
+  renderPretty(data, w, w, { r, e: 30, az: 0 }, pagePixels(s.c, s.L, 4), tint, { cu: 0, cv: 0.06 * r, half: 1.36 * r }, 2);
   const c = canvas(w, w); c.getContext('2d').putImageData(new ImageData(data, w, w), 0, 0);
   return c.toDataURL('image/png');
 }
@@ -98,8 +95,8 @@ export function fuzz(count = 300, seed = 1) {
         Math.ceil((L.fp.x1 - L.fp.x0) * k), Math.ceil((L.fp.y1 - L.fp.y0) * k)).data;
       let ink = 0; for (let o = 0; o < d0.length; o += 4) ink += d0[o] + d0[o + 1] + d0[o + 2] < 600;
       if (!ink) res.noInk.push(s);
-      const v = new Uint8ClampedArray(32 * 32 * 4), pg = { data: sh.c.getContext('2d').getImageData(0, 0, sh.c.width, sh.c.height).data, w: sh.c.width, h: sh.c.height, k, ball: L.ball };
-      renderPretty(v, 32, 32, { r: d / 2, e: 5 + rnd() * 60, az: -35 + rnd() * 70 }, pg, pick(['silver', 'gold', 'red', 'nope']), { cu: 0, cv: 0, half: 1.4 * d / 2 });
+      const v = new Uint8ClampedArray(32 * 32 * 4);
+      renderPretty(v, 32, 32, { r: d / 2, e: 5 + rnd() * 60, az: -35 + rnd() * 70 }, pagePixels(sh.c, L, k), pick(['silver', 'gold', 'red', 'nope']), { cu: 0, cv: 0, half: 1.4 * d / 2 });
     } catch (e) { res.errors.push({ s, d, paper, err: String(e && e.stack || e) }); }
   }
   return res;

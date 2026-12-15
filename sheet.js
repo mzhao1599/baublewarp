@@ -13,14 +13,19 @@ export const COLLAR_LEN = 2 * Math.PI * RING_A, TAB = 6;
 const MAP_STEP = 0.5;               // mm between exact inverse-map nodes; finer pixels interpolate between them
 
 // The table region whose reflection fills the picture window (ok and inside the box), from one 1 mm map of a big
-// area, for each shrink from 1 down: the first that fits the paper inside its margins and bands wins.
+// area (cached per ball size), for each shrink from 1 down in 5% steps: the first that fits the paper inside its
+// margins and bands wins. Results are cached per (size, paper, kind). fits = false only if even 45% doesn't fit.
+const coarse = new Map(), layouts = new Map();
+const AREA = { x0: -160, y0: -330, nx: 320, ny: 420 };
 export function layout(d, paperKey, kind) {
-  const paper = PAPERS[paperKey] || PAPERS.a4, r = d / 2;
-  const x0 = -160, y0 = -330, nx = 320, ny = 420;
-  const m = inverseMap({ r, x0, y0, nx, ny, px: 1, iters: 24 });
+  const key = `${d}|${paperKey}|${kind}`;
+  if (layouts.has(key)) return layouts.get(key);
+  const paper = PAPERS[paperKey] || PAPERS.a4, r = d / 2, { x0, y0, nx, ny } = AREA;
+  if (!coarse.has(d)) coarse.set(d, inverseMap({ r, ...AREA, px: 1, iters: 24 }));
+  const m = coarse.get(d);
   let best = null;
-  for (let shrink = 1; shrink >= 0.45; shrink = +(shrink - 0.05).toFixed(2)) {
-    const [u0, u1, v0, v1] = windowBox(r, kind, shrink);
+  for (let n = 20; n >= 9; n--) {
+    const shrink = n / 20, box = windowBox(r, kind, shrink), [u0, u1, v0, v1] = box;
     let fx0 = Infinity, fx1 = -Infinity, fy0 = Infinity, fy1 = -Infinity;
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const k = j * nx + i;
@@ -31,17 +36,32 @@ export function layout(d, paperKey, kind) {
     const fp = { x0: fx0 - 1.5, x1: fx1 + 1.5, y0: fy0 - 1.5, y1: fy1 + 1.5 };  // 1 mm nodes: pad by a node and a half
     const cx = paper.w / 2, cy = MARGIN + HEAD + Math.max(r + 3, fp.y1 + 2);
     const fits = cy - fp.y0 <= paper.h - MARGIN - FOOT && Math.max(-fp.x0, fp.x1) <= paper.w / 2 - MARGIN;
-    best = { paper, d, r, kind, shrink, box: windowBox(r, kind, shrink), fp, ball: [cx, cy], fits };
+    best = { paper, d, r, kind, shrink, box, fp, ball: [cx, cy], fits };
     if (fits) break;
   }
+  layouts.set(key, best);
   return best;
 }
 
-// The exact inverse map over the footprint, MAP_STEP apart (world coordinates).
+// The exact inverse map over the footprint, MAP_STEP apart (world coordinates); cached per layout.
+const maps = new WeakMap();
 export function footMap(L) {
-  const { fp } = L, nx = Math.ceil((fp.x1 - fp.x0) / MAP_STEP) + 1, ny = Math.ceil((fp.y1 - fp.y0) / MAP_STEP) + 1;
-  return inverseMap({ r: L.r, x0: fp.x0 - MAP_STEP / 2, y0: fp.y0 - MAP_STEP / 2, nx, ny, px: MAP_STEP });
+  if (!maps.has(L)) {
+    const { fp } = L, nx = Math.ceil((fp.x1 - fp.x0) / MAP_STEP) + 1, ny = Math.ceil((fp.y1 - fp.y0) / MAP_STEP) + 1;
+    maps.set(L, inverseMap({ r: L.r, x0: fp.x0 - MAP_STEP / 2, y0: fp.y0 - MAP_STEP / 2, nx, ny, px: MAP_STEP }));
+  }
+  return maps.get(L);
 }
+
+// The whole page as a canvas at k px per mm (what the PDF and the preview both use), and its pixels in the form
+// view.js traces. target: a core.js target on L.box, or null for the guides alone.
+export function pageCanvas(L, k, target, opts) {
+  const c = document.createElement('canvas');
+  c.width = Math.round(L.paper.w * k); c.height = Math.round(L.paper.h * k);
+  drawSheet(c.getContext('2d', { willReadFrequently: true }), L, k, target ? warp(L, footMap(L), target, k) : null, opts);
+  return c;
+}
+export const pagePixels = (c, L, k) => ({ data: c.getContext('2d').getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height, k, ball: L.ball });
 
 // The warped picture as RGBA pixels at k px per mm, covering the footprint, placed at whole page pixels (px, py).
 // Each pixel takes (u, v) bilinearly from the four map nodes around it (all four must be seen) and samples the target.

@@ -23,7 +23,6 @@ export function windowBox(r, kind = 'text', shrink = 1) {
 
 export const centerHeight = (r, lift = RING_H, a = RING_A) => lift + Math.sqrt(r * r - a * a);
 const unit = v => { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 export function eyePos(C, D, eDeg, azDeg = 0) {
   const e = eDeg * Math.PI / 180, az = azDeg * Math.PI / 180;
@@ -83,9 +82,15 @@ export function inverseMap({ r, e = DESIGN.e, D = DESIGN.D, x0, y0, nx, ny, px, 
 // sample() is bilinear like the kill-test's Target.sample; outside the box it gives white and returns false.
 export function makeTarget(data, w, h, ch, box) { return { data, w, h, ch, box }; }
 export function sampleTarget(t, u, v, out) {
-  const [u0, u1, v0, v1] = t.box, { w, h, ch, data } = t;
-  const x = (u - u0) / (u1 - u0) * (w - 1), y = (v1 - v) / (v1 - v0) * (h - 1);
-  if (!(x >= 0 && x <= w - 1 && y >= 0 && y <= h - 1)) { for (let c = 0; c < ch; c++) out[c] = 1; return false; }
+  const [u0, u1, v0, v1] = t.box;
+  const x = (u - u0) / (u1 - u0) * (t.w - 1), y = (v1 - v) / (v1 - v0) * (t.h - 1);
+  if (bilerp(t.data, t.w, t.h, t.ch, x, y, out)) return true;
+  out.fill(1); return false;
+}
+// Bilinear read of an n x m x ch float raster at pixel (x, y), clamped like numpy's clip(.., n - 1.001).
+// Returns false (and leaves out alone) outside [0, w - 1] x [0, h - 1].
+function bilerp(data, w, h, ch, x, y, out) {
+  if (!(x >= 0 && x <= w - 1 && y >= 0 && y <= h - 1)) return false;
   const xi = Math.min(x, w - 1.001), yi = Math.min(y, h - 1.001), xa = xi | 0, ya = yi | 0, fx = xi - xa, fy = yi - ya;
   const k00 = (ya * w + xa) * ch, k10 = k00 + ch, k01 = k00 + w * ch, k11 = k01 + ch;
   for (let c = 0; c < ch; c++)
@@ -100,16 +105,7 @@ export function printFromMap(map, target) {
   return { img, ch, nx: map.nx, ny: map.ny, x0: map.x0, y0: map.y0, px: map.px };
 }
 // A raster laid on the table (pixel centres at x0 + (i + .5) px): bilinear like the kill-test's sample_print.
-export function samplePrint(pr, x, y, out) {
-  const { nx, ny, ch, img } = pr;
-  const ix = (x - pr.x0) / pr.px - 0.5, iy = (y - pr.y0) / pr.px - 0.5;
-  if (!(ix >= 0 && ix <= nx - 1 && iy >= 0 && iy <= ny - 1)) return false;
-  const xi = Math.min(ix, nx - 1.001), yi = Math.min(iy, ny - 1.001), xa = xi | 0, ya = yi | 0, fx = xi - xa, fy = yi - ya;
-  const k00 = (ya * nx + xa) * ch, k10 = k00 + ch, k01 = k00 + nx * ch, k11 = k01 + ch;
-  for (let c = 0; c < ch; c++)
-    out[c] = img[k00 + c] * (1 - fx) * (1 - fy) + img[k10 + c] * fx * (1 - fy) + img[k01 + c] * (1 - fx) * fy + img[k11 + c] * fx * fy;
-  return true;
-}
+export const samplePrint = (pr, x, y, out) => bilerp(pr.img, pr.nx, pr.ny, pr.ch, (x - pr.x0) / pr.px - 0.5, (y - pr.y0) / pr.px - 0.5, out);
 
 // ---------------- forward: what the eye sees ----------------
 // A scene: the real ball (radius r, maybe flattened by oblate, maybe off its ring by place), the eye at (D, e, az)
@@ -161,19 +157,23 @@ export function traceRay(S, dx, dy, dz, hit) {
   hit.kind = qd > 0 && tw > 0 && zw >= 0 && zw <= RING_H && tw < tT ? KIND.COLLAR : KIND.TABLE;
   return hit;
 }
-// The sight ray through view-plane point (u, v) of scene S (the plane through the ball's centre, facing the eye).
-export function viewRay(S, u, v) {
+// The sight ray through view-plane point (u, v) of scene S (the plane through the ball's centre, facing the eye),
+// as a unit vector written into d (no allocation: this runs once per pixel).
+export function viewRay(S, u, v, d) {
   const { E, C, cam: { right, up } } = S;
-  return unit([C[0] + u * right[0] + v * up[0] - E[0], C[1] + u * right[1] + v * up[1] - E[1], C[2] + u * right[2] + v * up[2] - E[2]]);
+  const x = C[0] + u * right[0] + v * up[0] - E[0], y = C[1] + u * right[1] + v * up[1] - E[1], z = C[2] + u * right[2] + v * up[2] - E[2];
+  const l = Math.sqrt(x * x + y * y + z * z);
+  d[0] = x / l; d[1] = y / l; d[2] = z / l;
+  return d;
 }
 
 // The kill-test's grey render (render_view): sky 0.62, plain table 0.80, cap 0.45, collar 0.92, background 1, and
 // the print's own grey on it. n x n pixels over [-half, half]^2 of the view plane, row 0 at the top.
 export const GREY = { SKY: 0.62, TABLE: 0.80, CAP: 0.45, COLLAR: 0.92, BG: 1.0 };
 export function renderGrey(pr, opts, n, half) {
-  const S = scene(opts), img = new Float32Array(n * n), hit = {}, px = new Float32Array(pr.ch);
+  const S = scene(opts), img = new Float32Array(n * n), hit = {}, px = new Float32Array(pr.ch), d = [0, 0, 0];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const u = -half + 2 * half * i / (n - 1), v = half - 2 * half * j / (n - 1), d = viewRay(S, u, v);
+    viewRay(S, -half + 2 * half * i / (n - 1), half - 2 * half * j / (n - 1), d);
     traceRay(S, d[0], d[1], d[2], hit);
     let g;
     switch (hit.kind) {
