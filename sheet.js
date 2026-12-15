@@ -137,7 +137,7 @@ export function drawSheet(ctx, L, k, warped, { site = '', label = '' } = {}) {
   // scale bar (far edge, right): exactly BAR mm, ticks every 10 mm
   const bx = paper.w - MARGIN - BAR, by = top + 11;
   text('Check: this bar must measure exactly 100 mm.', bx, top + 3.2, 2.9, { weight: 700 });
-  text('Off? Reprint at 100% (Actual size); 97 mm usually still reads.', bx, top + 7, 2.5, { color: '#555' });
+  text('If not, print again at 100% (Actual size).', bx, top + 7, 2.5, { color: '#555' });
   ctx.fillStyle = INK; ctx.fillRect(bx, by, BAR, 1.2);
   for (let t = 0; t <= BAR; t += 10) ctx.fillRect(Math.min(bx + t, bx + BAR - 0.3), by - (t % 50 ? 1.2 : 2.2), 0.3, t % 50 ? 1.2 : 2.2);
   text('0', bx, by + 4.4, 2.3, { align: 'left' }); text('100 mm', bx + BAR, by + 4.4, 2.3, { align: 'right' });

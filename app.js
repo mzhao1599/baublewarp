@@ -146,6 +146,7 @@ view.addEventListener('pointermove', e => {
 const end = () => { if (start) { start = null; dragging = false; draw(); } };
 view.addEventListener('pointerup', end); view.addEventListener('pointercancel', end);
 const stepEye = d => () => { eye = { ...eye, e: Math.max(5, Math.min(65, eye.e + d)) }; draw(); };
+if (matchMedia('(pointer: coarse)').matches) $('viewHint').textContent = $('viewHint').textContent.replace('Drag the picture to look from higher, lower or the side.', 'Drag sideways to look from the side; the arrows change the height. Swipe up or down to scroll the page.');
 $('eyeUp').onclick = stepEye(5); $('eyeDown').onclick = stepEye(-5);
 view.addEventListener('dblclick', () => $('resetEye').click());
 addEventListener('resize', draw);

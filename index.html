@@ -43,8 +43,10 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding:
 .viewBtns { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 6px; }
 .viewBtns button { background: #000a; color: #f3ead9; border-color: #fff3; }
 .hint { margin: 8px 2px 0; font-size: .85rem; color: #c9bfae; }
-.viewBtns .eyeStep { display: none; }
-@media (pointer: coarse) { .viewBtns .eyeStep { display: inline-block; } }
+.eyeBtns { position: absolute; right: 8px; top: 8px; display: none; flex-direction: column; gap: 6px; }
+.eyeBtns button { background: #000a; color: #f3ead9; border-color: #fff3; min-width: 44px; min-height: 44px; font-size: 1.2rem; line-height: 1; padding: 4px; }
+@media (pointer: coarse) { .eyeBtns { display: flex; } }
+html.og .eyeBtns { display: none; }
 .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 button { font: inherit; font-size: .92rem; font-weight: 600; border-radius: 9px; padding: 8px 12px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; min-height: 40px; }
 button:disabled { opacity: .5; cursor: default; }
@@ -108,7 +110,8 @@ html.og #ogSim { display: block; }
     <div id="viewWrap">
       <canvas id="view" role="img" aria-label="Ray-traced preview: the bauble on the printed sheet, reflecting the greeting"></canvas>
       <p id="eyeTag"></p>
-      <div class="viewBtns"><button id="eyeUp" class="eyeStep" type="button" aria-label="Look from higher">Higher</button><button id="eyeDown" class="eyeStep" type="button" aria-label="Look from lower">Lower</button><button id="resetEye" type="button" hidden>Reset view</button><button id="frameBtn" type="button">See the whole sheet</button></div>
+      <div class="eyeBtns"><button id="eyeUp" type="button" aria-label="Look from higher">&uarr;</button><button id="eyeDown" type="button" aria-label="Look from lower">&darr;</button></div>
+      <div class="viewBtns"><button id="resetEye" type="button" hidden>Reset view</button><button id="frameBtn" type="button">See the whole sheet</button></div>
     </div>
     <div id="tints" class="chips" aria-label="Bauble colour"></div>
     <p class="hint" id="viewHint">Drag the picture to look from higher, lower or the side. This is a ray-traced simulation of a perfect mirror ball; it has not been tried on a real bauble yet.</p>
