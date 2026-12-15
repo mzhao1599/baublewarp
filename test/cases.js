@@ -2,7 +2,7 @@
 // modules with the browser's own fonts and canvas: the same path as the Download button.
 import { renderGrey, SIZES } from '../core.js';
 import { layout, pageCanvas, pagePixels, PAPERS } from '../sheet.js';
-import { textTarget, clean, graphemes, MIN_FILL, TH, MAX_CHARS } from '../target.js';
+import { textTarget, fitText, canvasMeasure, clean, graphemes, MAX_CHARS, MIN_REL, REF_TEXT } from '../target.js';
 import { renderPretty } from '../view.js';
 import { makePdf, pngDpi } from '../pdf.js';
 import { encodeState, decodeState } from '../share.js';
@@ -89,7 +89,7 @@ export function fuzz(count = 300, seed = 1) {
         continue;
       }
       res.accepted++;
-      if (!(sh.fit.size >= MIN_FILL * TH) || graphemes(clean(s)) > MAX_CHARS) res.badRefusal.push(s);
+      if (!(sh.fit.size >= MIN_REL * textTarget(REF_TEXT).fit.size) || graphemes(clean(s)) > MAX_CHARS) res.badRefusal.push(s);
       // ink inside the footprint (the guides are red / grey; ink is near-black or coloured emoji, any non-white)
       const { L } = sh, k = 2, d0 = sh.c.getContext('2d').getImageData(Math.floor((L.ball[0] + L.fp.x0) * k), Math.floor((L.ball[1] - L.fp.y1) * k),
         Math.ceil((L.fp.x1 - L.fp.x0) * k), Math.ceil((L.fp.y1 - L.fp.y0) * k)).data;
@@ -100,6 +100,14 @@ export function fuzz(count = 300, seed = 1) {
     } catch (e) { res.errors.push({ s, d, paper, err: String(e && e.stack || e) }); }
   }
   return res;
+}
+
+// The length cap in other fonts (a phone without Arial): the default fits and long greetings are refused in each.
+export function fontChecks() {
+  const ctx = canvas(10, 10).getContext('2d'), out = {};
+  for (const font of ['Verdana', '"Arial Narrow", "Helvetica Neue Condensed", sans-serif', 'Georgia', 'sans-serif'])
+    out[font] = Object.fromEntries(['MERRY XMAS', 'NOEL 2026', 'HAPPY 2027', 'MERRY CHRISTMAS', 'HAPPY HOLIDAYS'].map(t => [t, fitText(t, canvasMeasure(ctx, font)).ok]));
+  return out;
 }
 
 // The share fragment: round trips, and malformed fragments never throw.

@@ -1,5 +1,6 @@
 // Headless Chrome over the DevTools protocol (node's built-in WebSocket): open a page, evaluate, screenshot, close.
-// usage: const b = await launch(url, { width, height }); await b.eval('1 + 1'); await b.shot('out.png'); b.close();
+// usage: const b = await launch(url, { width, height }); await b.eval('1 + 1'); await b.shot('out.png'); await b.close();
+// cpu: a CPU slowdown factor (4 is roughly a mid-range phone).
 import { spawn } from 'child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
@@ -8,7 +9,7 @@ import { join } from 'path';
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-export async function launch(url, { width = 1280, height = 900, mobile = false } = {}) {
+export async function launch(url, { width = 1280, height = 900, mobile = false, cpu = 1 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'bw-chrome-')), port = 9300 + Math.floor(Math.random() * 500);
   const proc = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, '--no-first-run',
     '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars', `--window-size=${width},${height}`, 'about:blank'], { stdio: 'ignore' });
@@ -31,6 +32,7 @@ export async function launch(url, { width = 1280, height = 900, mobile = false }
   const send = (method, params = {}) => new Promise((res, rej) => { calls.set(++id, [res, rej]); ws.send(JSON.stringify({ id, method, params })); });
   await send('Runtime.enable'); await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile });
+  if (cpu > 1) await send('Emulation.setCPUThrottlingRate', { rate: cpu });
   const go = async u => { events.length = 0; await send('Page.navigate', { url: u }); for (let i = 0; i < 200 && !events.includes('Page.loadEventFired'); i++) await wait(50); };
   await go(url);
   return {
@@ -41,6 +43,10 @@ export async function launch(url, { width = 1280, height = 900, mobile = false }
       return r.result.value;
     },
     async shot(file, clip) { const r = await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { ...clip, scale: 1 } } : {}) }); writeFileSync(file, Buffer.from(r.data, 'base64')); },
-    close() { try { ws.close(); } catch { } proc.kill(); setTimeout(() => rmSync(dir, { recursive: true, force: true }), 500); },
+    async close() {   // the profile folder goes once Chrome has exited
+      try { ws.close(); } catch { }
+      if (proc.exitCode === null) { const gone = new Promise(r => proc.once('exit', r)); proc.kill(); await gone; }
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    },
   };
 }

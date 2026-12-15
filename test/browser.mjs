@@ -23,13 +23,13 @@ const report = {};
 
 const server = spawn('python3', [ROOT + 'tools/serve.py', String(port), ROOT], { stdio: 'ignore' });
 const cleanup = [() => server.kill()];
-process.on('exit', () => cleanup.forEach(f => f()));
+process.on('exit', () => cleanup.forEach(f => { try { f(); } catch { } }));
 await new Promise(r => setTimeout(r, 600));
 
 // ---- load at 375 and 1280
 for (const [w, h, mobile] of [[375, 812, true], [1280, 900, false]]) {
   const b = await launch(BASE + '#t=MERRY%20XMAS&d=7&p=a4&b=silver', { width: w, height: h, mobile });
-  cleanup.push(() => b.close());
+  cleanup.push(() => b.close?.());
   await new Promise(r => setTimeout(r, 1500));
   const st = await b.eval(`(() => { const c = document.getElementById('view'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
     let lit = 0; for (let i = 0; i < d.length; i += 4) lit += d[i] + d[i + 1] + d[i + 2] > 60;
@@ -37,11 +37,11 @@ for (const [w, h, mobile] of [[375, 812, true], [1280, 900, false]]) {
   ok(st.title.startsWith('baublewarp') && /Fits/.test(st.fit) && st.lit > 0.5 && b.errors.length === 0, `load ${w}px: ${st.fit} preview ${st.cw}px wide, ${(st.lit * 100).toFixed(0)}% drawn, errors ${b.errors.length}`);
   ok(st.sw <= w, `load ${w}px: no sideways scroll (page ${st.sw}px)`);
   await b.shot(`${OUT}page-${w}.png`);
-  b.close();
+  await b.close();
 }
 
 const b = await launch(BASE, { width: 1280, height: 900 });
-cleanup.push(() => b.close());
+cleanup.push(() => b.close?.());
 await new Promise(r => setTimeout(r, 800));
 const imp = `await import('${BASE}test/cases.js')`;
 
@@ -84,6 +84,10 @@ ok(fz.noInk.length === 0, `fuzz: every accepted greeting leaves ink on the sheet
 const limits = await b.eval(`(async () => { const m = ${imp}; return ['MERRY XMAS', 'NOEL 2026', 'HAPPY 2027', 'HAPPY HOLIDAYS', 'MERRY CHRISTMAS', 'WWWWWWWWWW', 'IIIIIIIIIIIIII', 'TO ANNA & JO'].map(t => { const s = m.sheetFor(t, 70, 'a4', 1); return [t, s.fit.ok, s.fit.size]; }); })()`);
 console.log('     limits: ' + limits.map(([t, o, s]) => `${t} ${o ? 'ok' : 'refused'} (${s.toFixed(0)} px)`).join(', '));
 ok(limits[0][1] && limits[1][1] && !limits[4][1], 'fuzz: MERRY XMAS and NOEL 2026 fit; MERRY CHRISTMAS is refused');
+const fonts = await b.eval(`(async () => (${imp}).fontChecks())()`);
+for (const [font, r] of Object.entries(fonts))
+  ok(r['MERRY XMAS'] && r['NOEL 2026'] && !r['MERRY CHRISTMAS'] && !r['HAPPY HOLIDAYS'], `cap in ${font}: ${Object.entries(r).map(([t, o]) => `${t} ${o ? 'fits' : 'refused'}`).join(', ')}`);
+report.fonts = fonts;
 report.fuzz = { n: fz.n, accepted: fz.accepted, refusedLong: fz.refusedLong, refusedEmpty: fz.refusedEmpty, crashes: fz.errors.length, limits };
 
 // ---- share
@@ -124,7 +128,7 @@ for (const [paper, f] of Object.entries(fl)) {
   ok(at > 0 && png.readUInt32BE(at + 4) === 11811 && png[at + 12] === 1, `scale ${paper}: PNG says 300 dpi (${at > 0 ? png.readUInt32BE(at + 4) : 'none'} px/m)`);
   report.scale[paper] = { pageMm: [mb[0] / mmPt, mb[1] / mmPt], imagePx: [W, H], dpi: 72 / ptPerPx, barMm, ringMm, pdfBytes: pdf.length };
 }
-b.close();
+await b.close();
 
 // ---- og card from the page itself
 if (process.argv.includes('--og')) {
@@ -134,7 +138,7 @@ if (process.argv.includes('--og')) {
   await new Promise(r => setTimeout(r, 300));
   await o.shot(ROOT + 'og.png', { x: 0, y: 0, width: 1200, height: 630 });
   console.log('og.png written');
-  o.close();
+  await o.close();
 }
 writeFileSync(OUT + 'report.json', JSON.stringify(report, null, 1));
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');

@@ -133,7 +133,7 @@ html.og #ogText { display: flex; }
       <li>Print the sheet at 100% and check the 100 mm bar.</li>
       <li>Cut out the collar strip, curl it into a ring and glue the tab.</li>
       <li>Stand the collar on the small red circle and the bauble on it, cap up.</li>
-      <li>Sit at the bottom edge, about 50 cm away, eyes a little above the table. Read the ball.</li>
+      <li>Sit at the bottom edge, about 50 cm from the ball, eyes about 30 cm above the table. Read the ball.</li>
     </ol>
     <p>How it works: every spot of ink is placed where the ball reflects it into your eye, found by an exact ray trace of a sphere for your ball's size. On the paper the words curve round the ball, back to front; in the ball they stand straight. It still reads from about 10&deg; higher or lower, or from the side, and even from table height.</p>
   </section>
@@ -146,7 +146,7 @@ html.og #ogText { display: flex; }
 // dist/index.html: a release keeps every file under r/<VERSION>/, so relative imports stay inside one deploy by path.
 const VERSION = '2026-12-14.1';
 const RELEASE = false;
-const MODULES = ['app', 'core', 'sheet', 'target', 'view', 'pdf', 'share', 'config'];
+const MODULES = ['app', 'core', 'sheet', 'target', 'view', 'pdf', 'share', 'config', 'save'];
 function oops(err) {
   console.error('baublewarp:', err);
   const s = document.getElementById('status'), text = String(err && (err.message || err));

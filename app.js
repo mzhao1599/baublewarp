@@ -6,6 +6,7 @@ import { renderPretty, TINTS } from './view.js';
 import { makePdf, pngDpi } from './pdf.js';
 import { encodeState, decodeState } from './share.js';
 import { SITE_URL } from './config.js';
+import { saveFile } from './save.js';
 
 const $ = id => document.getElementById(id);
 const PREVIEW_K = 4;                 // page raster for the preview: 4 px per mm
@@ -145,11 +146,6 @@ addEventListener('resize', draw);
 // ---- files
 function setStatus(s) { $('status').textContent = s; }
 function slug() { return (photo ? 'photo' : clean(S.text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'greeting').slice(0, 30); }
-function save(blob, name) {
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-}
 async function printCanvas() {
   const L = getLayout(), cur = current();
   if (!cur.make || !L.fits) throw new Error('Nothing to print yet.');
@@ -162,13 +158,13 @@ async function busy(btn, job) {
 }
 $('pdfBtn').onclick = () => busy($('pdfBtn'), async () => {
   const { L, canvas } = await printCanvas();
-  save(await makePdf(canvas, L.paper, PRINT_DPI), `baublewarp-${slug()}-${S.d / 10}cm-${L.paper.key}.pdf`);
+  saveFile(await makePdf(canvas, L.paper, PRINT_DPI), `baublewarp-${slug()}-${S.d / 10}cm-${L.paper.key}.pdf`);
   setStatus(`PDF ready. Print it at 100% ("Actual size") on ${L.paper.name}, then check the 100 mm bar with a ruler.`);
 });
 $('pngBtn').onclick = () => busy($('pngBtn'), async () => {
   const { L, canvas } = await printCanvas();
   const png = new Uint8Array(await (await new Promise(r => canvas.toBlob(r, 'image/png'))).arrayBuffer());
-  save(new Blob([pngDpi(png, PRINT_DPI)], { type: 'image/png' }), `baublewarp-${slug()}-${S.d / 10}cm-${L.paper.key}.png`);
+  saveFile(new Blob([pngDpi(png, PRINT_DPI)], { type: 'image/png' }), `baublewarp-${slug()}-${S.d / 10}cm-${L.paper.key}.png`);
   setStatus(`PNG ready (${PRINT_DPI} dpi). Print at 100% on ${L.paper.name}; the PDF is the safer choice.`);
 });
 $('shareBtn').onclick = async () => {
@@ -187,6 +183,9 @@ addEventListener('hashchange', () => {   // a pasted link opened on this page
   rebuild();
 });
 if (OG) document.documentElement.classList.add('og');
+// once the first picture is up, lay out the other sizes in idle time so a size click is quick
+const warm = (i = 0) => { if (i < SIZES.length) { layout(SIZES[i], S.paper, 'text'); (self.requestIdleCallback || setTimeout)(() => warm(i + 1)); } };
+setTimeout(() => warm(), 1500);
 setMode();
 rebuild();
 // for tests and the og card: the current layout and the print canvas

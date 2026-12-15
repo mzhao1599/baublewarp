@@ -6,9 +6,9 @@ export const TW = 1200, TH = 300;   // text raster, 4:1 like the text window (th
 export const PW = 640, PH = 400;    // photo raster, 1.6:1 like the photo window
 export const MAX_CHARS = 16;        // hard backstop; the real limit is the letter size below
 // A greeting is refused when its letters would come out smaller than those of "MERRY XMAS" (10 letters, the
-// kill-test's longest greeting, which read): the font size that fits must be at least MIN_FILL of the raster height.
-// "MERRY XMAS" in Chrome's Arial Bold fits at 174 px of TH = 300 (0.58); 0.55 leaves room for wider fallback fonts.
-export const MIN_FILL = 0.55;
+// kill-test's longest greeting, which read) in the same font on the same device: the fitted size must be at least
+// MIN_REL of the reference's. Relative, so a wider or narrower fallback font moves both together.
+export const REF_TEXT = 'MERRY XMAS', MIN_REL = 0.95;
 export const FONT = 'Arial, "Helvetica Neue", Helvetica, "Liberation Sans", Roboto, sans-serif';
 
 // Tidy what was typed: no control or format characters, spaces collapsed, capitals. Returns a string (maybe '').
@@ -31,12 +31,14 @@ export function fitText(raw, measure, W = TW, H = TH) {
   }
   const size = Math.floor(lo * 2) / 2;
   if (!(size > 0) || !isFinite(size)) return { ok: false, size: 0, text, why: 'empty' };
-  return size >= MIN_FILL * H ? { ok: true, size, text, why: '' } : { ok: false, size, text, why: 'long' };
+  if (text === REF_TEXT) return { ok: true, size, text, why: '' };
+  const ref = fitText(REF_TEXT, measure, W, H).size;
+  return size >= MIN_REL * ref ? { ok: true, size, text, why: '' } : { ok: false, size, text, why: 'long' };
 }
 
 // canvas measure for fitText
-export const canvasMeasure = ctx => (text, s) => {
-  ctx.font = `700 ${s}px ${FONT}`;
+export const canvasMeasure = (ctx, font = FONT) => (text, s) => {
+  ctx.font = `700 ${s}px ${font}`;
   const m = ctx.measureText(text);
   return { w: m.actualBoundingBoxLeft + m.actualBoundingBoxRight, h: m.actualBoundingBoxAscent + m.actualBoundingBoxDescent };
 };

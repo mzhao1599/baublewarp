@@ -2,7 +2,7 @@
 // resolution, and the marks (collar strip, scale bar, ball rings, notes). Layout is in mm on the page, origin at the
 // page's top-left; the far edge (behind the ball) is the top, the viewer sits at the bottom edge.
 // World (core.js) <-> page: x_page = cx + X, y_page = cy - Y, where (cx, cy) is the ball's centre on the page.
-import { inverseMap, sampleTarget, windowBox, RING_A, RING_H, DESIGN } from './core.js';
+import { inverseMap, sampleTarget, windowBox, centerHeight, RING_A, RING_H, DESIGN } from './core.js';
 
 export const PAPERS = { a4: { key: 'a4', name: 'A4', w: 210, h: 297 }, letter: { key: 'letter', name: 'US Letter', w: 215.9, h: 279.4 } };
 export const MARGIN = 6;            // most printers can't print the outer ~4-5 mm
@@ -12,16 +12,16 @@ export const BAR = 100;             // scale bar length (mm)
 export const COLLAR_LEN = 2 * Math.PI * RING_A, TAB = 6;
 const MAP_STEP = 0.5;               // mm between exact inverse-map nodes; finer pixels interpolate between them
 
-// The table region whose reflection fills the picture window (ok and inside the box), from one 1 mm map of a big
+// The table region whose reflection fills the picture window (ok and inside the box), from one 2 mm map of a big
 // area (cached per ball size), for each shrink from 1 down in 5% steps: the first that fits the paper inside its
 // margins and bands wins. Results are cached per (size, paper, kind). fits = false only if even 45% doesn't fit.
 const coarse = new Map(), layouts = new Map();
-const AREA = { x0: -160, y0: -330, nx: 320, ny: 420 };
+const AREA = { x0: -160, y0: -330, nx: 160, ny: 210, px: 2 };
 export function layout(d, paperKey, kind) {
   const key = `${d}|${paperKey}|${kind}`;
   if (layouts.has(key)) return layouts.get(key);
-  const paper = PAPERS[paperKey] || PAPERS.a4, r = d / 2, { x0, y0, nx, ny } = AREA;
-  if (!coarse.has(d)) coarse.set(d, inverseMap({ r, ...AREA, px: 1, iters: 24 }));
+  const paper = PAPERS[paperKey] || PAPERS.a4, r = d / 2, { x0, y0, nx, ny, px } = AREA;
+  if (!coarse.has(d)) coarse.set(d, inverseMap({ r, ...AREA, iters: 24 }));
   const m = coarse.get(d);
   let best = null;
   for (let n = 20; n >= 9; n--) {
@@ -30,10 +30,10 @@ export function layout(d, paperKey, kind) {
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const k = j * nx + i;
       if (!m.ok[k] || m.U[k] < u0 || m.U[k] > u1 || m.V[k] < v0 || m.V[k] > v1) continue;
-      const X = x0 + i + 0.5, Y = y0 + j + 0.5;
+      const X = x0 + (i + 0.5) * px, Y = y0 + (j + 0.5) * px;
       if (X < fx0) fx0 = X; if (X > fx1) fx1 = X; if (Y < fy0) fy0 = Y; if (Y > fy1) fy1 = Y;
     }
-    const fp = { x0: fx0 - 1.5, x1: fx1 + 1.5, y0: fy0 - 1.5, y1: fy1 + 1.5 };  // 1 mm nodes: pad by a node and a half
+    const fp = { x0: fx0 - 1.5 * px, x1: fx1 + 1.5 * px, y0: fy0 - 1.5 * px, y1: fy1 + 1.5 * px };  // pad by a node and a half
     const cx = paper.w / 2, cy = MARGIN + HEAD + Math.max(r + 3, fp.y1 + 2);
     const fits = cy - fp.y0 <= paper.h - MARGIN - FOOT && Math.max(-fp.x0, fp.x1) <= paper.w / 2 - MARGIN;
     best = { paper, d, r, kind, shrink, box, fp, ball: [cx, cy], fits };
@@ -131,7 +131,7 @@ export function drawSheet(ctx, L, k, warped, { site = '', label = '' } = {}) {
 
   // near edge: placing the ball, where to look from, the print note
   const fy = paper.h - MARGIN - FOOT + 3;
-  const up = Math.round(DESIGN.D * Math.sin(DESIGN.e * Math.PI / 180) / 10), away = Math.round(DESIGN.D / 10);
+  const up = Math.round((centerHeight(r) + DESIGN.D * Math.sin(DESIGN.e * Math.PI / 180)) / 10), away = Math.round(DESIGN.D / 10);
   text('2  Stand the collar on the small red circle and the bauble on the collar, cap up.', paper.w / 2, fy, 2.8, { weight: 700, align: 'center' });
   text(`3  Sit at this edge. Look at the ball from about ${away} cm, eyes about ${up} cm above the table.`, paper.w / 2, fy + 4, 2.8, { weight: 700, align: 'center' });
   text('Shiny mirror baubles only: glitter or matte balls don\u2019t reflect. Print at 100% (Actual size), no fit-to-page.', paper.w / 2, fy + 8, 2.4, { align: 'center', color: '#555' });
