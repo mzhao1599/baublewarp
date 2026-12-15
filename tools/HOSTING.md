@@ -1,6 +1,6 @@
-# Hosting Mirrorlie
+# Hosting baublewarp
 
-Mirrorlie is a static site with no server code and no uploads: drawings, the solid, the files and the clip are all
+baublewarp is a static site with no server code and no uploads: the sheet, the preview, the PDF and the PNG are all
 made in the browser. `node tools/release.mjs` builds `dist/`. Upload `dist/` as is. `bash tools/deploy.sh` publishes
 to GitHub Pages (repo `mzhao1599/baublewarp`, branch `gh-pages`), served at https://maxzhao.us/baublewarp/.
 
@@ -31,15 +31,14 @@ not GitHub Pages'.
 
 ## Outside requests
 
-- three.js from `cdn.jsdelivr.net`, pinned to 0.170.0 (see the import map in `index.html`). If it can't load, the
-  3D view says so; drawing and the STL / 3MF downloads still work.
-- mp4-muxer 5.2.2 from `cdn.jsdelivr.net`, loaded only when making the share clip in a browser with WebCodecs H.264.
-  Without it the clip falls back to MediaRecorder (WebM), then to a zip of PNG frames.
+None. No CDN, no fonts, no analytics: the page loads only its own files.
 
 ## Local
 
 - dev: `python3 tools/serve.py 8840` (no-cache on code, the `?v=` import map)
-- release check: `node tools/release.mjs --out /tmp/ml-dist --ledger /tmp/ml-ledger.json && python3 tools/serve.py 8841 /tmp/ml-dist --prod`
+- release check: `node tools/release.mjs --out /tmp/bw-dist --ledger /tmp/bw-ledger.json && python3 tools/serve.py 8841 /tmp/bw-dist --prod`
   (a scratch `--ledger` keeps a test build from recording the VERSION in `tools/releases.json`)
-- tests: `node test/fuzz.mjs`, `node test/accuracy.mjs`, `node test/release.mjs`
-- `?og` turns the page into the 1200 x 630 social card, for `og.png` from a headless screenshot.
+- tests: `node test/parity.mjs` (JS vs the kill-test Python; needs python3, numpy, Pillow),
+  `node test/browser.mjs` (headless Chrome: Vision OCR of the reflection, fuzz, share link, print scale; macOS),
+  `node test/release.mjs`
+- `?og` turns the page into the 1200 x 630 social card, for `og.png` from a headless screenshot: `node test/browser.mjs --og`.
