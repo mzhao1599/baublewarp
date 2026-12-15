@@ -9,6 +9,10 @@ export const MARGIN = 6;            // most printers can't print the outer ~4-5 
 export const HEAD = 22;             // band at the far edge: collar strip and scale bar
 export const FOOT = 20;             // band at the near edge: where to sit, print note
 export const BAR = 100;             // scale bar length (mm)
+// Where the eye goes for a ball of this size (the design view: 50 cm in a straight line from the ball's centre, 30 deg up):
+// its height above the table, and how far that is along the table, both in whole cm.
+export const eyeSpot = d => ({ up: Math.round((centerHeight(d / 2) + DESIGN.D * Math.sin(DESIGN.e * Math.PI / 180)) / 10),
+  line: Math.round(DESIGN.D / 10), along: Math.round(DESIGN.D * Math.cos(DESIGN.e * Math.PI / 180) / 10) });
 export const COLLAR_LEN = 2 * Math.PI * RING_A, TAB = 6;
 const MAP_STEP = 0.5;               // mm between exact inverse-map nodes; finer pixels interpolate between them
 
@@ -89,6 +93,22 @@ export function warp(L, map, target, k) {
   return { data, w, h, px, py };
 }
 
+// The ball-size circle is only a guide for the person placing the ball. Where its reflection would land in the
+// greeting's window (the near side, facing the viewer) it is left out, so no faint arc shows under the words.
+// Returns the circle's arcs [from, to] (radians, page orientation) whose points are clear of the window.
+function sizeArcs(L) {
+  const { r, box: [u0, u1, v0, v1] } = L, m = footMap(L), pad = 0.1 * Math.max(u1 - u0, v1 - v0), N = 360, arcs = [];
+  let from = null;
+  for (let i = 0; i <= N; i++) {
+    const a = 2 * Math.PI * i / N, X = r * Math.cos(a), Y = -r * Math.sin(a);   // page y runs down; world Y runs away
+    const gi = Math.round((X - m.x0 - m.px / 2) / m.px), gj = Math.round((Y - m.y0 - m.px / 2) / m.px), k = gj * m.nx + gi;
+    const hit = gi >= 0 && gj >= 0 && gi < m.nx && gj < m.ny && m.ok[k] && m.U[k] > u0 - pad && m.U[k] < u1 + pad && m.V[k] > v0 - pad && m.V[k] < v1 + pad;
+    if (!hit && from == null) from = a;
+    if ((hit || i === N) && from != null) { arcs.push([from, hit ? a - 2 * Math.PI / N : a]); from = null; }
+  }
+  return arcs;
+}
+
 const INK = '#1d1d1f', GUIDE = '#b3261e';
 // The whole page at k px per mm onto ctx (its canvas sized round(paper * k)). warped: the result of warp() at this k.
 export function drawSheet(ctx, L, k, warped, { site = '', label = '' } = {}) {
@@ -117,7 +137,7 @@ export function drawSheet(ctx, L, k, warped, { site = '', label = '' } = {}) {
   // scale bar (far edge, right): exactly BAR mm, ticks every 10 mm
   const bx = paper.w - MARGIN - BAR, by = top + 11;
   text('Check: this bar must measure exactly 100 mm.', bx, top + 3.2, 2.9, { weight: 700 });
-  text('If not, print again at 100% (Actual size).', bx, top + 7, 2.5, { color: '#555' });
+  text('Off? Reprint at 100% (Actual size); 97 mm usually still reads.', bx, top + 7, 2.5, { color: '#555' });
   ctx.fillStyle = INK; ctx.fillRect(bx, by, BAR, 1.2);
   for (let t = 0; t <= BAR; t += 10) ctx.fillRect(Math.min(bx + t, bx + BAR - 0.3), by - (t % 50 ? 1.2 : 2.2), 0.3, t % 50 ? 1.2 : 2.2);
   text('0', bx, by + 4.4, 2.3, { align: 'left' }); text('100 mm', bx + BAR, by + 4.4, 2.3, { align: 'right' });
@@ -125,15 +145,17 @@ export function drawSheet(ctx, L, k, warped, { site = '', label = '' } = {}) {
   // the ball's place: the collar ring (solid) and the ball's outline (dashed, a size check)
   ctx.strokeStyle = GUIDE; ctx.lineWidth = 0.35;
   ctx.beginPath(); ctx.arc(cx, cy, RING_A, 0, 2 * Math.PI); ctx.stroke();
-  ctx.setLineDash([1.5, 1.2]); ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
+  ctx.setLineDash([1.5, 1.2]);
+  for (const [a0, a1] of sizeArcs(L)) { ctx.beginPath(); ctx.arc(cx, cy, r, a0, a1); ctx.stroke(); }
+  ctx.setLineDash([]);
   ctx.beginPath(); ctx.moveTo(cx - 2, cy); ctx.lineTo(cx + 2, cy); ctx.moveTo(cx, cy - 2); ctx.lineTo(cx, cy + 2); ctx.stroke();
   text(`${d / 10} cm ball: it should just cover the dashed circle`, cx, cy - r - 1.5, 2.3, { align: 'center', color: GUIDE });
 
   // near edge: placing the ball, where to look from, the print note
   const fy = paper.h - MARGIN - FOOT + 3;
-  const up = Math.round((centerHeight(r) + DESIGN.D * Math.sin(DESIGN.e * Math.PI / 180)) / 10), away = Math.round(DESIGN.D / 10);
+  const { up, line, along } = eyeSpot(d);
   text('2  Stand the collar on the small red circle and the bauble on the collar, cap up.', paper.w / 2, fy, 2.8, { weight: 700, align: 'center' });
-  text(`3  Sit at this edge. Look at the ball from about ${away} cm, eyes about ${up} cm above the table.`, paper.w / 2, fy + 4, 2.8, { weight: 700, align: 'center' });
+  text(`3  Sit at this edge: eyes about ${up} cm above the table, ${line} cm from the ball in a straight line (${along} cm along it).`, paper.w / 2, fy + 4, 2.8, { weight: 700, align: 'center' });
   text('Shiny mirror baubles only: glitter or matte balls don\u2019t reflect. Print at 100% (Actual size), no fit-to-page.', paper.w / 2, fy + 8, 2.4, { align: 'center', color: '#555' });
   text(`${label}${label ? '  \u00b7  ' : ''}${paper.name}  \u00b7  ${site}`, paper.w / 2, fy + 11.6, 2.3, { align: 'center', color: '#888' });
   ctx.fillStyle = INK;

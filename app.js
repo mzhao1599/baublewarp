@@ -1,6 +1,6 @@
 // Page wiring: greeting or photo -> sheet layout -> warped print -> live ray-traced preview, PDF / PNG, share link.
 import { SIZES, DESIGN } from './core.js';
-import { PAPERS, layout, pageCanvas, pagePixels } from './sheet.js';
+import { PAPERS, eyeSpot, layout, pageCanvas, pagePixels } from './sheet.js';
 import { textTarget, photoTarget, clean, graphemes } from './target.js';
 import { renderPretty, TINTS } from './view.js';
 import { makePdf, pngDpi } from './pdf.js';
@@ -29,7 +29,7 @@ function current() {
 }
 const label = () => (photo ? 'photo' : clean(S.text)) + `  \u00b7  ${S.d / 10} cm ball`;
 const page = (L, k, tgt) => pageCanvas(L, k, tgt, { site: SITE_URL, label: tgt ? label() : '' });
-const shareHash = () => encodeState({ text: photo ? '' : clean(S.text), d: S.d, paper: S.paper, tint: S.tint });
+const shareHash = () => encodeState({ text: clean(S.text), d: S.d, paper: S.paper, tint: S.tint });
 const saveHash = () => { if (!OG) history.replaceState(null, '', location.pathname + location.search + shareHash()); };
 
 // ---- preview
@@ -38,6 +38,7 @@ function rebuild() {
   const L = getLayout(), cur = current();
   const tgt = L.fits && cur.make ? cur.make(L.box) : null;
   showFit(cur.fit, L);
+  const spot = eyeSpot(S.d); $('eyeUpCm').textContent = spot.up; $('eyeAlong').textContent = spot.along;
   const pc = page(L, PREVIEW_K, tgt), sh = $('sheet');
   sh.width = pc.width / 2; sh.height = pc.height / 2;
   sh.getContext('2d').drawImage(pc, 0, 0, sh.width, sh.height);
@@ -130,16 +131,22 @@ $('resetEye').onclick = () => { eye = { e: DESIGN.e, az: 0 }; draw(); };
 // drag the preview to move the eye: sideways turns around the ball, up/down raises or lowers the eye
 const view = $('view');
 let start = null;
-view.addEventListener('pointerdown', e => { if (e.button) return; start = { x: e.clientX, y: e.clientY, ...eye }; view.setPointerCapture(e.pointerId); });
+// On a touch screen the picture has touch-action: pan-y, so a vertical swipe scrolls the page (the browser then sends
+// pointercancel) and only a sideways drag turns the eye; the Higher / Lower buttons raise and lower it.
+view.addEventListener('pointerdown', e => { if (e.button) return; start = { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch', ...eye }; view.setPointerCapture(e.pointerId); });
 view.addEventListener('pointermove', e => {
   if (!start) return;
+  const dx = e.clientX - start.x, dy = e.clientY - start.y;
+  if (start.touch && !dragging && Math.abs(dx) < 10) return;   // not yet a sideways drag: leave the eye alone
   dragging = true;
   const k = 60 / Math.max(200, view.clientWidth);
-  eye = { az: Math.max(-35, Math.min(35, start.az - (e.clientX - start.x) * k)), e: Math.max(5, Math.min(65, start.e + (e.clientY - start.y) * k)) };
+  eye = { az: Math.max(-35, Math.min(35, start.az - dx * k)), e: start.touch ? start.e : Math.max(5, Math.min(65, start.e + dy * k)) };
   draw();
 });
 const end = () => { if (start) { start = null; dragging = false; draw(); } };
 view.addEventListener('pointerup', end); view.addEventListener('pointercancel', end);
+const stepEye = d => () => { eye = { ...eye, e: Math.max(5, Math.min(65, eye.e + d)) }; draw(); };
+$('eyeUp').onclick = stepEye(5); $('eyeDown').onclick = stepEye(-5);
 view.addEventListener('dblclick', () => $('resetEye').click());
 addEventListener('resize', draw);
 
@@ -159,7 +166,7 @@ async function busy(btn, job) {
 $('pdfBtn').onclick = () => busy($('pdfBtn'), async () => {
   const { L, canvas } = await printCanvas();
   saveFile(await makePdf(canvas, L.paper, PRINT_DPI), `baublewarp-${slug()}-${S.d / 10}cm-${L.paper.key}.pdf`);
-  setStatus(`PDF ready. Print it at 100% ("Actual size") on ${L.paper.name}, then check the 100 mm bar with a ruler.`);
+  setStatus(`PDF ready. Print it at 100% ("Actual size") on ${L.paper.name}, then check the 100 mm bar with a ruler. If it reads about 97 mm it usually still works.`);
 });
 $('pngBtn').onclick = () => busy($('pngBtn'), async () => {
   const { L, canvas } = await printCanvas();

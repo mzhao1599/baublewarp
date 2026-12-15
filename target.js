@@ -11,9 +11,14 @@ export const MAX_CHARS = 16;        // hard backstop; the real limit is the lett
 export const REF_TEXT = 'MERRY XMAS', MIN_REL = 0.95;
 export const FONT = 'Arial, "Helvetica Neue", Helvetica, "Liberation Sans", Roboto, sans-serif';
 
-// Tidy what was typed: no control or format characters, spaces collapsed, capitals. Returns a string (maybe '').
+// Tidy what was typed: control characters become spaces; format characters are dropped except the joiners (U+200C/D:
+// emoji sequences, Persian and Indic shaping) and tag characters (flags); combining marks stay; spaces collapsed, capitals. Returns a string (maybe '').
 export function clean(s) {
-  return String(s ?? '').normalize('NFC').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
+  const t = String(s ?? '').normalize('NFC').replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ')
+    .replace(/(?![\u200c\u200d\u{e0020}-\u{e007f}])\p{Cf}/gu, '')            // other format characters: dropped, never a space
+    .replace(/\s*[\u200c\u200d]+(?=\s|$)|(?<=^|\s)[\u200c\u200d]+\s*/gu, ' ')   // a joiner needs a letter on both sides
+    .replace(/\s+/g, ' ').trim().toUpperCase();
+  return /[^\u200c\u200d\u{e0020}-\u{e007f} ]/u.test(t) ? t : '';
 }
 export const graphemes = s => typeof Intl !== 'undefined' && Intl.Segmenter
   ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)].length : [...s].length;
@@ -67,11 +72,33 @@ export function textTarget(raw) {
 
 // A photo, centre-cropped to 1.6:1, downscaled first, contrast stretched (1st-99th percentile of brightness).
 // file: a Blob. Returns a target factory (box -> target). Throws a plain-words Error when the browser can't read it.
+// A picture smaller than MIN_PHOTO px on its short side is refused (it would print as a flat blur); one bigger than
+// MAX_PHOTO px on its long side is shrunk while it is decoded, so a huge photo never sits in memory at full size.
+export const MIN_PHOTO = 100, MAX_PHOTO = 2048;
+export const photoScale = (w, h) => {
+  if (!(w > 0 && h > 0)) return { ok: false, why: 'That picture is empty.' };
+  if (Math.min(w, h) < MIN_PHOTO) return { ok: false, why: `That picture is too small (${w} × ${h} px). Use one at least ${MIN_PHOTO} px on each side.` };
+  const s = Math.min(1, MAX_PHOTO / Math.max(w, h));
+  return { ok: true, w: Math.max(1, Math.round(w * s)), h: Math.max(1, Math.round(h * s)), shrunk: s < 1 };
+};
+// The picture's size (EXIF turn applied) without decoding it into a bitmap.
+const naturalSize = file => new Promise(res => {
+  const url = URL.createObjectURL(file), im = new Image();
+  const done = v => { URL.revokeObjectURL(url); res(v); };
+  im.onload = () => done({ w: im.naturalWidth, h: im.naturalHeight });
+  im.onerror = () => done(null);
+  im.src = url;
+});
 export async function photoTarget(file) {
+  const cant = new Error('That file isn’t a picture this browser can open. Try a JPEG or PNG.');
   let bmp;
-  try { bmp = await createImageBitmap(file); } catch { throw new Error('That file isn’t a picture this browser can open. Try a JPEG or PNG.'); }
-  const ctx = ctx2d(PW, PH), sw = bmp.width, sh = bmp.height;
-  if (!(sw > 0 && sh > 0)) throw new Error('That picture is empty.');
+  try {
+    const nat = await naturalSize(file), sc = nat && photoScale(nat.w, nat.h);
+    if (sc && !sc.ok) throw Object.assign(new Error(sc.why), { plain: true });
+    bmp = sc?.shrunk ? await createImageBitmap(file, { resizeWidth: sc.w, resizeHeight: sc.h, resizeQuality: 'high' }) : await createImageBitmap(file);
+  } catch (e) { throw e.plain ? e : cant; }
+  const ctx = ctx2d(PW, PH), sw = bmp.width, sh = bmp.height, sc = photoScale(sw, sh);
+  if (!sc.ok) { bmp.close?.(); throw new Error(sc.why); }
   const a = PW / PH, cw = sw / sh > a ? sh * a : sw, ch = sw / sh > a ? sh : sw / a;
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, PW, PH);
   ctx.drawImage(bmp, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, PW, PH);

@@ -9,13 +9,13 @@ export function buildPdf(img, pagePt) {
   const W = +(img.w * 72 / img.dpi).toFixed(4), H = +(img.h * 72 / img.dpi).toFixed(4);
   const content = `q ${W} 0 0 ${H} 0 ${+(pagePt[1] - H).toFixed(4)} cm /Im0 Do Q`;
   const objs = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
     `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pagePt[0]} ${pagePt[1]}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>`,
     `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
     [`<< /Type /XObject /Subtype /Image /Width ${img.w} /Height ${img.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /${img.filter} /Length ${img.bytes.length} >>\nstream\n`, img.bytes, '\nendstream'],
   ];
-  const parts = [enc('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n')], offs = [];
+  const parts = [enc('%PDF-1.6\n%\xe2\xe3\xcf\xd3\n')], offs = [];
   let len = parts[0].length;
   const push = b => { parts.push(b); len += b.length; };
   objs.forEach((o, i) => {
