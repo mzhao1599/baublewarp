@@ -142,7 +142,7 @@ export async function bw2Checks() {
   const ZWJ = '\u200d', ZWNJ = '\u200c', fam = '👨' + ZWJ + '👩' + ZWJ + '👧';
   out.clean = {
     zwjKept: clean(fam + ' HI') === fam + ' HI', zwnjKept: clean('می' + ZWNJ + 'خواهم') === 'می' + ZWNJ + 'خواهم'.toUpperCase(),
-    combining: clean('x\u0301y\u0323') === 'X\u0301Y\u0323', flag: clean('🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}') .length > 2,
+    combining: clean('x\u0301z\u0308') === 'X\u0301Z\u0308', flag: clean('🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}') .length > 2,
     zwspDropped: clean('A\u200bB') === 'AB', bidiDropped: clean('A\u202eB\u200fC') === 'ABC', ctlSpace: clean('A\tB\nC') === 'A B C',
     joinerOnly: clean(ZWJ + ZWNJ) === '', strayJoiner: clean('A ' + ZWJ + ' B') === 'A B',
   };
